@@ -395,15 +395,14 @@ export type CheckMethodInNormalizedSchema<
   Method extends keyof ExpectedMethods & string,
   OptionalStatuses extends number = never,
 > = Method extends keyof ActualMethods
-  ?
-      | CheckMethodInputCompatibility<ActualMethods[Method], ExpectedMethods[Method], Path, Method>
-      | CheckMethodOutputCompatibility<
-          ActualMethods[Method],
-          ExpectedMethods[Method],
-          Path,
-          Method,
-          OptionalStatuses
-        >
+  ? | CheckMethodInputCompatibility<ActualMethods[Method], ExpectedMethods[Method], Path, Method>
+    | CheckMethodOutputCompatibility<
+        ActualMethods[Method],
+        ExpectedMethods[Method],
+        Path,
+        Method,
+        OptionalStatuses
+      >
   : { [Key in `${PrettyMethod<Method>} ${Path} is missing`]: never };
 
 export type CheckNormalizedSchema<
