@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-slim
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -21,8 +25,18 @@ jobs:
       - name: Run check
         run: pnpm check
 
-      - name: Run build
-        run: pnpm build
+      - run: pnpm test
+      - name: Test packed packages
+        if: runner.os != 'Windows'
+        run: pnpm e2e
+      - name: Test packed packages with MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "MSVC not found" }
+          cmd.exe /d /c "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" && where cl && pnpm e2e"
 
   hono-compat:
     runs-on: ubuntu-slim
@@ -40,12 +54,14 @@ jobs:
 
       - name: Setup project
         uses: ./.github/actions/setup
+        with:
+          moonbit: "false"
 
       - name: Install Hono ${{ matrix.hono }}
-        run: pnpm add -D hono@${{ matrix.hono }} --save-exact
+        run: pnpm --filter openapi-ts-hono add -D hono@${{ matrix.hono }} --save-exact
 
       - name: Run check
-        run: pnpm check
+        run: pnpm --filter openapi-ts-hono check
 
       - name: Run test
-        run: pnpm test
+        run: pnpm --filter openapi-ts-hono test

@@ -1,0 +1,12 @@
+import {
+  "ssssota/openapi_mapper" @mapper,
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js + wasm + wasm-gc"
+
+options(
+  targets: { "bridge.mbt": [ "wasm", "wasm-gc" ], "js.mbt": [ "js" ] },
+  link: { "js": { "format": "esm" } },
+)

@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "strict": true, "module": "NodeNext", "noEmit": true, "skipLibCheck": true },
+  "contentMappers": [{ "package": "openapi-content-mapper", "include": ["openapi.yml"] }],
+  "include": ["*.mts"]
+}

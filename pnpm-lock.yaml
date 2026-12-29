@@ -8,6 +8,15 @@ importers:
 
   .:
     devDependencies:
+      hono:
+        specifier: ^5.0.6
+        version: 5.0.6
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
+  packages/hono:
+    devDependencies:
       '@hono/standard-validator':
         specifier: ^0.4.3
         version: 0.4.3(@standard-schema/spec@1.1.0)(hono@5.0.6)
@@ -32,6 +41,12 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/mapper:
+    devDependencies:
+      rolldown:
+        specifier: 1.0.0-rc.15
+        version: 1.0.0-rc.15
 
 packages:
 

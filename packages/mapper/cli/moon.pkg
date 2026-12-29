@@ -1,0 +1,12 @@
+import {
+  "ssssota/openapi_mapper" @mapper,
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "stdio.c" ],
+)
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"
