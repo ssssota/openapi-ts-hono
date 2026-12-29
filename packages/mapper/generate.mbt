@@ -77,14 +77,96 @@ fn resolve(doc : Json, value : Json, section : String) -> Json raise {
 }
 
 ///|
+fn object_type(doc : Json, value : Json) -> String raise {
+  let props = []
+  let known = fields(field(value, "properties"))
+  let required = items(field(value, "required"))
+  let extra = field(value, "additionalProperties")
+  let index_types = []
+  for name, v in known {
+    let ty = schema(doc, v)
+    let optional = !required.contains(Json::string(name))
+    props.push(property(name, ty, optional~))
+    // A TS index signature also applies to the named keys.
+    if extra is Object(_) {
+      index_types.push(ty)
+      if optional {
+        index_types.push("undefined")
+      }
+    }
+  }
+  for key in required {
+    if key is String(name) && !known.contains(name) {
+      if extra == false {
+        return "never"
+      }
+      props.push(property(name, schema(doc, extra)))
+    }
+  }
+  if extra is Object(_) {
+    index_types.push(schema(doc, extra))
+    props.push("[key: string]: " + index_types.join(" | "))
+  } else if extra != false {
+    props.push("[key: string]: unknown")
+  }
+  if !props.is_empty() {
+    record(props)
+  } else if extra == false {
+    "Record<string, never>"
+  } else {
+    "Record<string, unknown>"
+  }
+}
+
+///|
+// When every branch is a literal set we can count matches exactly. Fall
+// back to a structural union if any other constraint can affect membership.
+fn exclusive_literals(branches : Array[Json]) -> String? {
+  let counts : Map[String, Int32] = Map([])
+  for branch in branches {
+    let constraints = fields(branch)
+    if constraints.length() != 1 {
+      return None
+    }
+    let values = match branch {
+      { "const": v, .. } => [v]
+      { "enum": Array(vs), .. } => vs
+      _ => return None
+    }
+    let seen : Map[String, Bool] = Map([])
+    for v in values {
+      if v is Object(_) || v is Array(_) {
+        return None
+      }
+      let literal = v.stringify()
+      if !seen.contains(literal) {
+        counts[literal] = counts.get(literal).unwrap_or(0) + 1
+        seen[literal] = true
+      }
+    }
+  }
+  let result = []
+  for literal, count in counts {
+    if count == 1 {
+      result.push(literal)
+    }
+  }
+  Some(if result.is_empty() { "never" } else { "(" + result.join(" | ") + ")" })
+}
+
+///|
 fn schema(doc : Json, value : Json) -> String raise {
   if value == false {
     return "never"
   }
+  let legacy = str(field(doc, "openapi")).has_prefix("3.0.")
   let parts = []
   if field(value, "$ref") is String(pointer) {
     let key = reference(doc, pointer, "schemas").0
     parts.push("schemas[" + quote(key) + "]")
+    if legacy {
+      return parts[0]
+    }
   }
   if fields(value).get("const") is Some(c) {
     parts.push(c.stringify())
@@ -98,6 +180,10 @@ fn schema(doc : Json, value : Json) -> String raise {
   for op in ["oneOf", "anyOf", "allOf"] {
     let members = items(field(value, op))
     if !members.is_empty() {
+      if op == "oneOf" && exclusive_literals(members) is Some(literals) {
+        parts.push(literals)
+        continue
+      }
       let joiner = if op == "allOf" { " & " } else { " | " }
       parts.push("(" + members.map(v => schema(doc, v)).join(joiner) + ")")
     }
@@ -110,45 +196,34 @@ fn schema(doc : Json, value : Json) -> String raise {
       "integer" | "number" => types.push("number")
       "string" | "boolean" | "null" => types.push(str(k))
       "array" => types.push("Array<" + schema(doc, field(value, "items")) + ">")
-      "object" | "" => {
-        let props = []
-        let required = items(field(value, "required"))
-        for name, v in fields(field(value, "properties")) {
-          props.push(
-            property(
-              name,
-              schema(doc, v),
-              optional=!required.contains(Json::string(name)),
-            ),
-          )
-        }
-        let extra = field(value, "additionalProperties")
-        if extra == true || extra is Object(_) {
-          props.push("[key: string]: " + schema(doc, extra))
-        }
-        if !props.is_empty() {
-          types.push(record(props))
-        } else if k == "object" {
-          types.push(
-            if extra == false {
-              "Record<string, never>"
-            } else {
-              "Record<string, unknown>"
-            },
-          )
+      "object" => types.push(object_type(doc, value))
+      "" => {
+        // Without an explicit type, object and array keywords apply only
+        // to instances of their respective kinds.
+        let keys = fields(value)
+        if keys.contains("properties") ||
+          keys.contains("required") ||
+          keys.contains("additionalProperties") ||
+          keys.contains("items") {
+          types.push("string | number | boolean | null")
+          types.push(object_type(doc, value))
+          types.push("Array<" + schema(doc, field(value, "items")) + ">")
         }
       }
       other => fail("Unsupported schema type " + other)
     }
   }
+  // OAS 3.0 widens type only. Other constraints still apply to null.
+  if legacy && kind is String(_) && field(value, "nullable") == true {
+    types.push("null")
+  }
   if !types.is_empty() {
     parts.push("(" + types.join(" | ") + ")")
   }
-  let ty = if parts.is_empty() { "unknown" } else { parts.join(" & ") }
-  if field(value, "nullable") == true {
-    "(" + ty + " | null)"
+  if parts.is_empty() {
+    "unknown"
   } else {
-    ty
+    parts.join(" & ")
   }
 }
 
@@ -159,7 +234,7 @@ fn content(doc : Json, value : Json) -> String raise {
     media.push(property(mime, schema(doc, field(entry, "schema"))))
   }
   if media.is_empty() {
-    "Record<string, never>"
+    "{ content?: never }"
   } else {
     record(["content: " + record(media)])
   }
@@ -177,9 +252,18 @@ fn operation(doc : Json, path : Json, op : Json) -> String raise {
       if !groups.contains(loc) {
         groups[loc] = Map([])
       }
+      let parameter_schema = match fields(p).get("content") {
+        Some(Object(media)) => {
+          guard media.values().to_array() is [entry] else {
+            fail("Expected exactly one media type for parameter " + name)
+          }
+          field(entry, "schema")
+        }
+        _ => field(p, "schema")
+      }
       groups[loc][name] = property(
         name,
-        schema(doc, field(p, "schema")),
+        schema(doc, parameter_schema),
         optional=loc != "path" && field(p, "required") != true,
       )
     }
