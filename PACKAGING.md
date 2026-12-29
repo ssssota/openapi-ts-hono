@@ -1,6 +1,6 @@
-# Proposal for a single npm package
+# Single-package distribution
 
-Keep the pnpm workspace. Publish only `openapi-ts-hono` and build the mapper as a private workspace dependency. This proposal is separate from the current two-package release configuration.
+The pnpm workspace publishes only `openapi-ts-hono`. The private mapper project supplies a shared Wasm GC module for the Node API and CLI.
 
 ## Consumer API
 
@@ -22,15 +22,12 @@ Use `npx tsc --runExternalCode` in trusted projects. For programmatic use, impor
 ## Build and release
 
 - Keep packages/hono as the public package. Preserve the existing root exports and avoid importing mapper code from the Hono runtime. Add the typescript.contentMapper manifest at the package root and point it at a Node stdio entry point.
-- Keep packages/mapper as a private MoonBit project. Generate one minified ESM module shared by the stdio server and the mapper subpath. Copy it, both adapters, declarations and licenses into the public dist directory after the Hono build cleans dist. Use a workspace devDependency for build ordering.
-- Publish a single tarball with no platform downloads or postinstall script. Check both entry points in a packed E2E consumer. Preserve native and Wasm builds for benchmarks and users building from source. Consider an optional direct native distribution only if compiler startup becomes a priority.
-- A second public mapper package would allow an independent version and a framework-neutral name. A runtime dependency on that package would need a launcher in the public package and potentially install two packages. Bundling the mapper keeps one release and avoids relying on transitive package resolution. Existing Hono-only users pay the additional download cost even if they never run the mapper.
-
-A local npm prototype with standalone minified JS, both entry points, licenses and a type-only YAML consumer packed to 61,762 bytes. It installed offline with one package added. The consumer used the workspace's TypeScript and Hono. Type checking and the JS transform both passed. This was a staging experiment, not a published version.
+- The private packages/mapper project builds first via a workspace development dependency. After the Hono build cleans dist, copy the Wasm GC module, Node adapters, declarations and licenses into dist/mapper. Native executables are built separately for local benchmarks and never copied.
+- The single tarball needs no platform downloads or install script. Hono-only users pay the additional download cost. The root entry point does not load Wasm.
 
 ## Measurements
 
-Windows x64, Node 24.22.3, TypeScript 7.1.2, MSVC 14.52. Run `pnpm build`, `pnpm --filter openapi-content-mapper bench`, then `node e2e/compare.mjs`. On Windows run the native build in an x64 Developer Command Prompt. The comparison stages a temporary single-package manifest, rotating launch order across five measured rounds after one warm-up. Each measurement starts a fresh child process. The RPC column covers process startup, initialize, openProject, one transform, closeProject and exit. The tsc column includes the full project check. Both columns show medians in ms for the sample contract. Windows process creation and local machine load can dominate the result.
+Windows x64, Node 24.22.3, TypeScript 7.1.2, MSVC 14.52. Run `pnpm build`, `pnpm --filter openapi-content-mapper bench`, then `pnpm --filter openapi-content-mapper build:native` and `node e2e/compare.mjs`. On Windows run the native build in an x64 Developer Command Prompt. The comparison stages a temporary single-package manifest, rotating launch order across five measured rounds after one warm-up. Each measurement starts a fresh child process. The RPC column covers process startup, initialize, openProject, one transform, closeProject and exit. The tsc column includes the full project check. Both columns show medians in ms for the sample contract. Windows process creation and local machine load can dominate the result.
 
 | Launch command | RPC | tsc |
 | --- | ---: | ---: |
@@ -40,7 +37,7 @@ Windows x64, Node 24.22.3, TypeScript 7.1.2, MSVC 14.52. Run `pnpm build`, `pnpm
 | Node with Wasm | 204.0 | 794.0 |
 | Node with Wasm GC | 197.0 | 710.6 |
 
-Direct native launch saved about 175 ms over minified JS in this check. A static exec path for a Windows binary does not cover other platforms. The Node-based tsc ranges overlap. Minified JS is the simplest portable default and avoids maintaining a second runtime and a character-by-character Wasm bridge. Large contracts and long-lived editor sessions need separate measurements.
+Direct native launch saved about 175 ms over minified JS in this check. A static exec path for a Windows binary does not cover other platforms. The Node-based tsc ranges overlap. In a second run after packaging, JS took 710 ms and Wasm GC took 767 ms. Their relative ranking is sensitive to machine load. Sharing Wasm GC across both entry points avoids shipping a second implementation and keeps the same package usable on each platform. Large contracts and long-lived editor sessions need separate measurements.
 
 ## Identifier experiment
 

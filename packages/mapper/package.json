@@ -1,53 +1,17 @@
 {
   "name": "openapi-content-mapper",
+  "private": true,
   "version": "0.1.0",
-  "description": "Import OpenAPI 3 YAML contracts as TypeScript types",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ssssota/openapi-ts-hono.git",
-    "directory": "packages/mapper"
-  },
-  "bin": {
-    "openapi-content-mapper": "./server.js"
-  },
-  "files": [
-    "dist",
-    "index.js",
-    "index.d.ts",
-    "server.js",
-    "wasm.js"
-  ],
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./index.d.ts",
-      "default": "./index.js"
-    }
-  },
   "scripts": {
     "build": "node build.mjs",
-    "check": "moon check --target native",
+    "check": "moon check --target wasm-gc",
     "test": "moon test --target wasm-gc",
     "fmt": "moon fmt",
     "bench": "node bench.mjs && node types-bench.mjs",
-    "bench:startup": "node startup.mjs"
-  },
-  "typescript": {
-    "contentMapper": {
-      "compilerOptions": [],
-      "exec": [
-        "node",
-        "server.js"
-      ],
-      "extensions": [
-        ".yml",
-        ".yaml"
-      ]
-    }
-  },
-  "engines": {
-    "node": ">=22"
+    "bench:startup": "node startup.mjs",
+    "build:native": "node build.mjs --native"
   },
   "devDependencies": {
     "rolldown": "1.0.0-rc.15"

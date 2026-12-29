@@ -1,5 +1,5 @@
 import type { paths, schemas, operations } from "./openapi.yml";
-import type { transform } from "openapi-content-mapper";
+import type { transform } from "openapi-ts-hono/mapper";
 import { Hono } from "hono";
 import { defineApp } from "openapi-ts-hono";
 

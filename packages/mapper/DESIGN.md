@@ -28,4 +28,4 @@ The binding benchmark checks byte-identical serialized transform results on the 
 | Wasm | 132866 | 61753 | 14.30 | 0.401 | 7.189 |
 | Wasm GC | 143531 | 63541 | 11.07 | 0.300 | 4.568 |
 
-Minified JS has the smallest compressed footprint and avoids a separate Wasm asset and string bridge. Wasm GC costs 15,371 extra compressed bytes and had roughly 16 ms lower first-call latency in this test. Warm 100-route medians ranged from 5.038 to 7.060 ms for minified JS and 4.012 to 5.080 ms for Wasm GC. We currently ship Wasm GC for the Node binding. This choice affects the Node API and fallback server. The native CLI shares the projection and JSON-RPC dispatcher and uses a C stub for binary stdio framing only.
+Minified JS has the smallest compressed footprint and avoids a separate Wasm asset and string bridge. Wasm GC costs 15,371 extra compressed bytes and had roughly 16 ms lower first-call latency in this test. Warm 100-route medians ranged from 5.038 to 7.060 ms for minified JS and 4.012 to 5.080 ms for Wasm GC. The CLI and Node API share one Wasm GC module. The native implementation is available for local comparison only.

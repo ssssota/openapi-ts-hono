@@ -23,6 +23,9 @@ importers:
       hono:
         specifier: ^5.0.6
         version: 5.0.6
+      openapi-content-mapper:
+        specifier: workspace:*
+        version: link:../mapper
       oxfmt:
         specifier: ^0.84.0
         version: 0.84.0(vite-plus@1.12.0(@vitest/ui@5.1.2)(typescript@7.1.2))

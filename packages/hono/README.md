@@ -1,6 +1,6 @@
 # openapi-ts-hono
 
-Type-check a `Hono` app against an OpenAPI `paths` type. Import it directly from YAML with [openapi-content-mapper](https://github.com/ssssota/openapi-ts-hono/tree/main/packages/mapper) or generate it with [openapi-typescript](https://openapi-ts.dev/).
+Type-check a `Hono` app against an OpenAPI `paths` type. Import it directly from YAML with [openapi-ts-hono/mapper](https://github.com/ssssota/openapi-ts-hono/tree/main/packages/mapper) or generate it with [openapi-typescript](https://openapi-ts.dev/).
 
 `openapi-ts-hono` keeps normal Hono route definitions as the authoring API, then
 uses TypeScript to catch drift from your OpenAPI contract. This is especially
@@ -8,7 +8,19 @@ useful when humans and AI coding agents both edit handlers: they can keep writin
 plain Hono code, while mismatched paths, params, validators, status codes, content
 types, and response bodies surface as readable compiler errors, with no runtime overhead.
 
-## Installation
+## Direct YAML imports
+
+With Node 22+ and TypeScript 7.1, install `openapi-ts-hono` and add the following top-level property to tsconfig.json.
+
+```json
+{
+  "contentMappers": [{ "package": "openapi-ts-hono", "include": ["openapi.yml"] }]
+}
+```
+
+Use `import type { paths } from "./openapi.yml"` and run `npx tsc --runExternalCode` in trusted projects. Install Hono separately for `defineApp`. To generate types from a string without Hono, import `transform` from `openapi-ts-hono/mapper`.
+
+## Installation with openapi-typescript
 
 ```sh
 pnpm add hono

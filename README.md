@@ -2,19 +2,19 @@
 
 Check Hono routes against an OpenAPI contract, or use the contract types on their own.
 
-| Package | Purpose |
+| Entry point | Purpose |
 | --- | --- |
 | [openapi-ts-hono](packages/hono) | Check a Hono app against a paths type. Existing openapi-typescript definitions are supported. |
-| [openapi-content-mapper](packages/mapper) | Import OpenAPI 3 YAML as TypeScript types with a MoonBit content mapper. |
+| [openapi-ts-hono/mapper](packages/mapper) | Import OpenAPI 3 YAML as TypeScript types with a MoonBit content mapper. |
 
 ## Direct YAML imports
 
-With TypeScript 7.1 and Node 22+, install hono, openapi-ts-hono and the openapi-content-mapper dev dependency. Add the mapper to tsconfig.json.
+Install `openapi-ts-hono` with TypeScript 7.1 and Node 22+. Add `hono` for the example below. The mapper also works on its own. Add this to tsconfig.json.
 
 ```json
 {
   "compilerOptions": { "strict": true, "noEmit": true, "module": "NodeNext" },
-  "contentMappers": [{ "package": "openapi-content-mapper", "include": ["openapi.yml"] }]
+  "contentMappers": [{ "package": "openapi-ts-hono", "include": ["openapi.yml"] }]
 }
 ```
 
@@ -35,7 +35,7 @@ Run `npx tsc --runExternalCode` in a trusted project. See the [sample contract](
 
 ## Development
 
-Install pnpm, Node.js with npm, MoonBit and a native C toolchain supported by MoonBit. Run `moon update` for a fresh MoonBit installation.
+Install pnpm, Node.js with npm and MoonBit. Run `moon update` for a fresh MoonBit installation.
 
 ```sh
 pnpm install
@@ -45,4 +45,4 @@ pnpm e2e
 pnpm --filter openapi-content-mapper bench
 ```
 
-The E2E command builds both packages, installs local npm tarballs into a temporary consumer, and runs TypeScript against both the native and Wasm GC implementations. For a binding-only build, run `node build.mjs --wasm-only` in packages/mapper. See [design and benchmark results](packages/mapper/DESIGN.md).
+The E2E command installs one local npm tarball, tests the standalone mapper API, and checks YAML imports against Hono routes. The CLI and Node API share one Wasm GC module. See [packaging](PACKAGING.md) and [benchmarks](packages/mapper/DESIGN.md).

@@ -1,9 +1,9 @@
-# openapi-content-mapper
+# openapi-ts-hono/mapper
 
 Import OpenAPI 3 YAML as types with TypeScript 7.1 and Node.js 22+. Hono is optional.
 
 ```sh
-npm install -D typescript openapi-content-mapper
+npm install -D typescript openapi-ts-hono
 ```
 
 Configure [TypeScript content mappers](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html) at the top level of tsconfig.json. Limit matching to contracts so unrelated YAML stays untouched.
@@ -12,7 +12,7 @@ Configure [TypeScript content mappers](https://www.typescriptlang.org/docs/handb
 {
   "compilerOptions": { "strict": true, "noEmit": true },
   "contentMappers": [
-    { "package": "openapi-content-mapper", "include": ["openapi.yml", "specs/**/*.yaml"] }
+    { "package": "openapi-ts-hono", "include": ["openapi.yml", "specs/**/*.yaml"] }
   ]
 }
 ```
@@ -32,14 +32,14 @@ Run `npx tsc --runExternalCode` in trusted projects. The mapper runs as a compil
 
 ```js
 import { readFileSync } from "node:fs";
-import { transform } from "openapi-content-mapper";
+import { transform } from "openapi-ts-hono/mapper";
 
 const { text, diagnostics } = transform(readFileSync("openapi.yml", "utf8"));
 if (diagnostics?.length) throw new Error(diagnostics[0].messageText);
 console.log(text);
 ```
 
-The command `openapi-content-mapper` serves the [TypeScript JSON-RPC protocol](https://www.typescriptlang.org/docs/handbook/content-mappers/implementation.html) on stdio. Each build bundles a native executable for its build host and a Wasm GC module for the Node API and other platforms. The Linux x64 release job therefore provides native Linux x64 and Wasm GC elsewhere.
+The command `openapi-content-mapper` serves the [TypeScript JSON-RPC protocol](https://www.typescriptlang.org/docs/handbook/content-mappers/implementation.html) on stdio. The CLI and Node API use the same Wasm GC module shipped in openapi-ts-hono. This workspace package is private.
 
 ## Scope
 

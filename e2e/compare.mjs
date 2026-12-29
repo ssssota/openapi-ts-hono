@@ -1,5 +1,5 @@
 // Stage a single-package consumer without changing the published manifests.
-// Run from the workspace root after pnpm build and the mapper benchmark.
+// Run after pnpm build, the mapper benchmark and build:native.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,45 +11,28 @@ const cwd = mkdtempSync(resolve("e2e/dist/compare-"));
 const pkg = resolve(cwd, "node_modules/openapi-ts-hono");
 const mapper = "packages/mapper";
 const manifest = JSON.parse(read("packages/hono/package.json"));
-manifest.typescript = JSON.parse(read(mapper + "/package.json")).typescript;
-manifest.exports["./mapper"] = { types: "./dist/mapper.d.ts", default: "./dist/mapper.js" };
 const dist = pkg + "/dist";
 cpSync("packages/hono/dist", dist, { recursive: true });
 const exe = process.platform + "-" + process.arch + (process.platform === "win32" ? ".exe" : "");
 copyFileSync(mapper + "/dist/" + exe, dist + "/" + exe);
-copyFileSync(mapper + "/index.d.ts", dist + "/mapper.d.ts");
-copyFileSync(mapper + "/wasm.js", pkg + "/wasm.js");
 copyFileSync(mapper + "/_build/js/release/build/binding/binding.min.js", dist + "/binding.js");
 writeFileSync(
-  dist + "/mapper.js",
-  'import { transform as generate } from "./binding.js"; export const transform = text => JSON.parse(generate(text));',
+  pkg + "/launcher.js",
+  `import { spawn } from "node:child_process";
+   import { fileURLToPath } from "node:url";
+   spawn(fileURLToPath(new URL("./dist/${exe}",import.meta.url)),{stdio:"inherit"});`,
 );
-const server = read(mapper + "/server.js");
-writeFileSync(pkg + "/server.js", server);
-const loop = server.slice(server.indexOf("let buffer"), server.lastIndexOf("}"));
-assert.ok(loop.includes("process.stdin"));
+const loop = 'import { serve } from "./dist/mapper/stdio.js"; await serve(respond);';
 writeFileSync(pkg + "/js.js", 'import { respond } from "./dist/binding.js";\n' + loop);
-for (const target of ["wasm", "wasm-gc"]) {
-  copyFileSync(
-    mapper + "/_build/" + target + "/release/build/binding/binding.wasm",
-    dist + "/" + target + ".wasm",
-  );
-  writeFileSync(
-    pkg + "/run-" + target + ".js",
-    'import { readFileSync } from "node:fs"; import { bind } from "./wasm.js"; const respond = bind(readFileSync(new URL("./dist/' +
-      target +
-      '.wasm", import.meta.url)));\n' +
-      loop,
-  );
-}
+copyFileSync(mapper + "/_build/wasm/release/build/binding/binding.wasm", dist + "/plain.wasm");
 writeFileSync(
-  cwd + "/tsconfig.json",
-  read("e2e/tsconfig.json").replace("openapi-content-mapper", "openapi-ts-hono"),
+  pkg + "/run-wasm.js",
+  `import { readFileSync } from "node:fs";
+  import { bind } from "./dist/mapper/wasm.js";
+  const respond = bind(readFileSync(new URL("./dist/plain.wasm", import.meta.url)));
+  ${loop}`,
 );
-writeFileSync(
-  cwd + "/app.mts",
-  read("e2e/app.mts").replace("openapi-content-mapper", "openapi-ts-hono/mapper"),
-);
+for (const file of ["tsconfig.json", "app.mts"]) copyFileSync("e2e/" + file, cwd + "/" + file);
 const sample = read("e2e/openapi.yml");
 writeFileSync(cwd + "/openapi.yml", sample);
 const frame = (id, method, params) => {
@@ -63,10 +46,10 @@ const input =
   frame(4, "closeProject", { projectHandle: "a" });
 const commands = {
   native: ["./dist/" + exe],
-  launcher: ["node", "server.js"],
+  launcher: ["node", "launcher.js"],
   js: ["node", "js.js"],
   wasm: ["node", "run-wasm.js"],
-  gc: ["node", "run-wasm-gc.js"],
+  gc: manifest.typescript.contentMapper.exec,
 };
 const results = Object.fromEntries(
   Object.keys(commands).map((name) => [name, { rpc: [], tsc: [] }]),

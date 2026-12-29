@@ -12,5 +12,5 @@ export function bind(bytes) {
 }
 
 export function load() {
-  return bind(readFileSync(new URL("./dist/binding.wasm", import.meta.url)));
+  return bind(readFileSync(new URL("./binding.wasm", import.meta.url)));
 }

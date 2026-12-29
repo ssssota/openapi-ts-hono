@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { transform } from "./index.js";
+import { transform } from "./dist/mapper/index.js";
 
 // Isolate the cost of inserting optional never methods on otherwise equal paths.
 const paths = {};
