@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "moon check --target wasm-gc",
-    "test": "moon test --target wasm-gc",
+    "test": "moon test --target wasm-gc && node --test stdio.test.mjs",
     "fmt": "moon fmt"
   }
 }
