@@ -146,6 +146,8 @@ compile(
     ConstrainedChoice: all(ref("LiteralBase"), one(number, literal(2))),
     Integral: all({ enum: [0, 1.5, -2] }, { type: "integer" }),
     MultiRef: one(ref("LiteralBase"), all(ref("LiteralBase"), literal(2))),
+    StringId: string,
+    RefTypeConflict: all(obj({ id: { ...ref("StringId"), type: "number" } }), obj({ id: string })),
     ClosedValue: all(literal({ a: "x", b: true }), closed),
     Unconstrained: all({}, {}),
     Pet: obj({ id: string }),
@@ -175,6 +177,7 @@ compile(
     ["ConstrainedChoice", [1, 3], [2, 4]],
     ["Integral", [0, -2], [1.5, 3]],
     ["MultiRef", [1, 3], [2]],
+    ["RefTypeConflict", [], [{ id: "x" }, { id: 1 }]],
     ["ClosedValue", [], [{ a: "x", b: true }]],
     ["Unconstrained", [null, 0, {}, []], []],
     [
@@ -192,6 +195,11 @@ compile(
   "3.0.3",
   {
     Nullable: { ...string, nullable: true },
+    StringId: string,
+    RefType: all(obj({ id: { ...ref("StringId"), type: "number" } }), obj({ id: string })),
+    RefEnum: one({ ...ref("Limited"), enum: [] }, { enum: ["y"] }),
+    ClosedBase: closed,
+    RefClosed: all({ ...ref("ClosedBase"), type: "string" }, { required: ["b"] }),
     NullableChoice: all({ ...string, nullable: true }, { enum: [null, "x"] }),
     NullIntersection: all({ ...string, nullable: true }, { enum: [null] }),
     Limited: { ...string, nullable: true, enum: ["x"] },
@@ -202,6 +210,9 @@ compile(
   },
   [
     ["Nullable", ["x", null], [1]],
+    ["RefType", [{ id: "x" }], [{ id: 1 }]],
+    ["RefEnum", ["x", "y"], ["z"]],
+    ["RefClosed", [], [{ b: 1 }]],
     ["NullableChoice", [null, "x"], ["y"]],
     ["NullIntersection", [null], ["x"]],
     ["Limited", ["x"], [null, "y"]],
