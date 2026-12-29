@@ -21,7 +21,14 @@ function npm(...args) {
 writeFileSync(resolve(cwd, "package.json"), '{"private":true,"type":"module"}');
 const tarball = npm("pack", "../../../packages/hono", "--silent");
 npm("install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", tarball);
-for (const file of ["app.mts", "openapi.yml", "tsconfig.json"])
+for (const file of [
+  "app.mts",
+  "openapi.yml",
+  "tsconfig.json",
+  "status.yaml",
+  "status.mts",
+  "schema-tests.mjs",
+])
   copyFileSync("e2e/" + file, resolve(cwd, file));
 const installed = readdirSync(resolve(cwd, "node_modules")).filter((name) => !name.startsWith("."));
 assert.deepEqual(installed, ["openapi-ts-hono"]);
@@ -47,6 +54,7 @@ execFileSync(
   ],
   { cwd },
 );
+execFileSync(process.execPath, ["schema-tests.mjs"], { cwd });
 function check() {
   return execFileSync(
     process.execPath,
