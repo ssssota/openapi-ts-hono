@@ -36,16 +36,14 @@
     "fmt": "vp check --fix"
   },
   "devDependencies": {
-    "@hono/standard-validator": "^0.4.0",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
-    "hono": "^4.13.1",
-    "openapi-typescript": "^7.13.0",
-    "oxfmt": "^0.63.0",
-    "oxlint": "^1.78.0",
-    "typescript": "^6.0.3",
-    "vite-plus": "^0.2.9",
-    "vitest": "^4.1.10",
-    "zod": "^4.4.3"
+    "@hono/standard-validator": "^0.4.3",
+    "hono": "^5.0.6",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
+    "vite-plus": "^1.12.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "hono": ">=4.11.2"
