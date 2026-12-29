@@ -42,7 +42,8 @@ pnpm install
 pnpm check
 pnpm test
 pnpm e2e
-pnpm --filter openapi-content-mapper bench
 ```
 
-The E2E command installs one local npm tarball, tests the standalone mapper API, and checks YAML imports against Hono routes. The CLI and Node API share one Wasm GC module. See [packaging](PACKAGING.md) and [benchmarks](packages/mapper/DESIGN.md).
+The E2E command installs one local npm tarball, tests the standalone mapper API, and checks YAML imports against Hono routes.
+
+Only `openapi-ts-hono` is published. The CLI and `openapi-ts-hono/mapper` share one portable Wasm GC module built by the private MoonBit workspace package. Importing the root Hono API does not load Wasm.

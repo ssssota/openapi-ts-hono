@@ -4,9 +4,4 @@ import {
 
 pkgtype(kind: "foreign_library")
 
-supported_targets = "js + wasm + wasm-gc"
-
-options(
-  targets: { "bridge.mbt": [ "wasm", "wasm-gc" ], "js.mbt": [ "js" ] },
-  link: { "js": { "format": "esm" } },
-)
+supported_targets = "wasm-gc"

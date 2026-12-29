@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
-export function bind(bytes) {
+export function load() {
+  const bytes = readFileSync(new URL("./binding.wasm", import.meta.url));
   const module = new WebAssembly.Module(bytes);
   const { put, run, get } = new WebAssembly.Instance(module).exports;
   return (source, rpc = false) => {
@@ -9,8 +10,4 @@ export function bind(bytes) {
     for (let i = 0; i < result.length; i++) result[i] = get(i);
     return Buffer.from(result.buffer).toString("utf16le");
   };
-}
-
-export function load() {
-  return bind(readFileSync(new URL("./binding.wasm", import.meta.url)));
 }
