@@ -1,3 +1,31 @@
+// OpenAPI 3.0 Reference Objects ignore siblings. Normalize before any
+// shortcut can inspect a sibling type, enum, or object constraint.
+
+///|
+fn effective_schema(doc : Json, value : Json) -> Json {
+  if field(value, "$ref") is String(pointer) &&
+    str(field(doc, "openapi")).has_prefix("3.0.") {
+    return { "$ref": pointer }
+  }
+  value
+}
+
+// Charge every potential comparison before starting a linear scan.
+// None signals that the caller must fall back without using a partial set.
+
+///|
+fn bounded_contains(
+  values : Array[Json],
+  v : Json,
+  budget : Ref[Int32],
+) -> Bool? {
+  if values.length() >= budget.val {
+    return None
+  }
+  budget.val -= values.length() + 1
+  Some(values.contains(v))
+}
+
 // A finite domain bounds the candidate values even when other conjuncts
 // are not finite. A union needs a bound for every branch.
 
@@ -15,6 +43,7 @@ fn candidates(
   if s == false {
     return Some([])
   }
+  let s = effective_schema(doc, s)
   if fields(s).get("const") is Some(v) {
     return Some([v])
   }
@@ -40,7 +69,10 @@ fn candidates(
           return None
         }
         for v in vs {
-          if !values.contains(v) {
+          guard bounded_contains(values, v, budget) is Some(found) else {
+            return None
+          }
+          if !found {
             values.push(v)
           }
         }
@@ -70,9 +102,7 @@ fn matches_literal(
     return Some(false)
   }
   let legacy = str(field(doc, "openapi")).has_prefix("3.0.")
-  if legacy && fields(s).contains("$ref") && fields(s).length() > 1 {
-    return None
-  }
+  let s = effective_schema(doc, s)
   for key, constraint in fields(s) {
     match key {
       "title"
@@ -82,7 +112,12 @@ fn matches_literal(
       | "example"
       | "nullable" => ()
       "const" => if constraint != v { return Some(false) }
-      "enum" => if !items(constraint).contains(v) { return Some(false) }
+      "enum" => {
+        let found = bounded_contains(items(constraint), v, budget)
+        if found != Some(true) {
+          return found
+        }
+      }
       "type" => {
         if legacy && v is Null && field(s, "nullable") == true {
           continue
@@ -96,7 +131,10 @@ fn matches_literal(
           Array(_) => "array"
           Object(_) => "object"
         }
-        if !types.contains(kind) {
+        guard bounded_contains(types, kind, budget) is Some(found) else {
+          return None
+        }
+        if !found {
           if v is Number(n, ..) && types.contains("integer") && n.floor() == n {
             continue
           }
@@ -113,6 +151,10 @@ fn matches_literal(
       "required" =>
         if v is Object(m) {
           for name in items(constraint) {
+            budget.val -= 1
+            if budget.val < 0 {
+              return None
+            }
             if !m.contains(str(name)) {
               return Some(false)
             }
@@ -122,6 +164,10 @@ fn matches_literal(
         if v is Object(m) {
           let known = fields(field(s, "properties"))
           for name, child in m {
+            budget.val -= 1
+            if budget.val < 0 {
+              return None
+            }
             if known.contains(name) != (key == "properties") {
               continue
             }
@@ -211,6 +257,7 @@ fn collect_objects(
   if depth > 32 || parts.length() > 1024 || !(value is Object(_)) {
     return false
   }
+  let value = effective_schema(doc, value)
   for key, _ in fields(value) {
     match key {
       "type" => if field(value, "type") != "object" { return false }
@@ -225,10 +272,6 @@ fn collect_objects(
     }
   }
   if field(value, "$ref") is String(p) {
-    if fields(value).length() > 1 &&
-      str(field(doc, "openapi")).has_prefix("3.0.") {
-      return false
-    }
     if !collect_objects(doc, reference(doc, p, "schemas").1, parts, depth + 1) {
       return false
     }
@@ -315,6 +358,7 @@ fn intersect_rules(doc : Json, rules : Array[Json]) -> String raise {
   }
   let mut kind = ""
   for rule in rules {
+    let rule = effective_schema(doc, rule)
     if field(rule, "nullable") == true &&
       str(field(doc, "openapi")).has_prefix("3.0.") {
       continue

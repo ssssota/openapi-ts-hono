@@ -80,12 +80,17 @@ fn resolve(doc : Json, value : Json, section : String) -> Json raise {
 fn object_type(doc : Json, value : Json) -> String raise {
   let props = []
   let known = fields(field(value, "properties"))
-  let required = items(field(value, "required"))
+  let required : Map[String, Bool] = Map([])
+  for key in items(field(value, "required")) {
+    if key is String(name) {
+      required[name] = true
+    }
+  }
   let extra = field(value, "additionalProperties")
   let index_types = []
   for name, v in known {
     let ty = schema(doc, v)
-    let optional = !required.contains(Json::string(name))
+    let optional = !required.contains(name)
     props.push(property(name, ty, optional~))
     // A TS index signature also applies to the named keys.
     if extra is Object(_) {
@@ -95,8 +100,8 @@ fn object_type(doc : Json, value : Json) -> String raise {
       }
     }
   }
-  for key in required {
-    if key is String(name) && !known.contains(name) {
+  for name, _ in required {
+    if !known.contains(name) {
       if extra == false {
         return "never"
       }
@@ -124,8 +129,8 @@ fn schema(doc : Json, value : Json) -> String raise {
     return "never"
   }
   let legacy = str(field(doc, "openapi")).has_prefix("3.0.")
-  if !(legacy && fields(value).contains("$ref")) &&
-    ["allOf", "oneOf", "anyOf"].any(key => fields(value).contains(key)) {
+  let value = effective_schema(doc, value)
+  if ["allOf", "oneOf", "anyOf"].any(key => fields(value).contains(key)) {
     if literal_projection(doc, value) is Some(ty) {
       return ty
     }
@@ -138,9 +143,6 @@ fn schema(doc : Json, value : Json) -> String raise {
   if field(value, "$ref") is String(pointer) {
     let key = reference(doc, pointer, "schemas").0
     parts.push("schemas[" + quote(key) + "]")
-    if legacy {
-      return parts[0]
-    }
   }
   if fields(value).get("const") is Some(c) {
     parts.push(c.stringify())
