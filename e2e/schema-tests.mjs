@@ -97,7 +97,10 @@ function compile(name, version, schemas, cases) {
   const result = transform(JSON.stringify({ openapi: version, components: { schemas } }));
   assert.equal(result.diagnostics, undefined, JSON.stringify(result.diagnostics));
   const lines = [result.text];
+  if (name === "composite") lines.push("type Impossible<T extends never> = T;");
   for (const [key, accepted, rejected] of cases) {
+    if (name === "composite" && !accepted.length)
+      lines.push(`type Check${key} = Impossible<schemas["${key}"]>;`);
     for (const values of [accepted, rejected])
       for (const value of values) {
         if (values === rejected) lines.push("// @ts-expect-error rejected by " + key);
@@ -109,19 +112,102 @@ function compile(name, version, schemas, cases) {
   writeFileSync(name + ".mts", lines.join("\n"));
 }
 compile("modern", "3.1.0", schemas, cases);
+
+const ref = (name) => ({ $ref: "#/components/schemas/" + name });
+const literal = (value) => ({ const: value });
+const all = (...allOf) => ({ allOf });
+const any = (...anyOf) => ({ anyOf });
+const one = (...oneOf) => ({ oneOf });
+const closed = { ...obj({ a: string }, []), additionalProperties: false };
+const overlap = all({ enum: ["a", "b", "c"] }, { enum: ["b", "c", "d"] });
+compile(
+  "composite",
+  "3.1.0",
+  {
+    Overlap: overlap,
+    Single: all(overlap, literal("b")),
+    Same: all(literal("x"), literal("x")),
+    Conflict: all(literal("x"), literal("y")),
+    Disjoint: all(overlap, { enum: ["a", "d"] }),
+    ObjectConflict: all(literal({ a: 1 }), literal({ a: 1, b: 2 })),
+    EqualObjects: all(literal({ a: 1, b: 2 }), literal({ b: 2, a: 1 })),
+    BadKey: all(obj({ id: string }), obj({ id: number })),
+    OptionalKey: all(obj({ id: string }, []), obj({ id: number }, [])),
+    ClosedBase: closed,
+    ClosedConflict: all(closed, { type: "object", required: ["b"] }),
+    RefConflict: all(ref("ClosedBase"), all({ required: ["b"] })),
+    SiblingConflict: { ...closed, allOf: [obj({ b: number })] },
+    ClosedOptional: all(closed, obj({ b: number }, [])),
+    ClosedCompatible: all(closed, { required: ["a"] }),
+    NonObjects: all({ additionalProperties: false }, { required: ["x"] }),
+    LiteralBase: { enum: [1, 2, 3] },
+    ExclusiveRef: one(all(ref("LiteralBase"), { enum: [1, 2] }), { enum: [2, 3] }),
+    NestedChoice: any(one(any(literal(1), literal(2)), literal(2)), literal(3)),
+    ConstrainedChoice: all(ref("LiteralBase"), one(number, literal(2))),
+    Integral: all({ enum: [0, 1.5, -2] }, { type: "integer" }),
+    MultiRef: one(ref("LiteralBase"), all(ref("LiteralBase"), literal(2))),
+    ClosedValue: all(literal({ a: "x", b: true }), closed),
+    Unconstrained: all({}, {}),
+    Pet: obj({ id: string }),
+    TaggedRef: one(
+      all(ref("Pet"), obj({ kind: literal("cat") })),
+      all(ref("Pet"), obj({ kind: literal("dog") })),
+    ),
+  },
+  [
+    ["Overlap", ["b", "c"], ["a", "d"]],
+    ["Single", ["b"], ["c", "a"]],
+    ["Same", ["x"], ["y"]],
+    ["Conflict", [], ["x", "y"]],
+    ["Disjoint", [], ["a", "b", "d"]],
+    ["ObjectConflict", [], [{ a: 1 }, { a: 1, b: 2 }]],
+    ["EqualObjects", [{ a: 1, b: 2 }], [{ a: 1 }]],
+    ["BadKey", [], [{}, { id: "x" }, { id: 2 }]],
+    ["OptionalKey", [{}], [{ id: "x" }, { id: 2 }]],
+    ["ClosedConflict", [], [{ b: 2 }, { a: "x", b: 2 }]],
+    ["RefConflict", [], [{ b: null }]],
+    ["SiblingConflict", [], [{ b: 2 }]],
+    ["ClosedOptional", [{}, { a: "x" }], [{ b: 2 }, { c: 1 }]],
+    ["ClosedCompatible", [{ a: "x" }], [{}, { a: 1 }, { a: "x", b: 2 }]],
+    ["NonObjects", [null, 1, []], [{}, { x: 2 }]],
+    ["ExclusiveRef", [1, 3], [2, 4]],
+    ["NestedChoice", [1, 3], [2, 4]],
+    ["ConstrainedChoice", [1, 3], [2, 4]],
+    ["Integral", [0, -2], [1.5, 3]],
+    ["MultiRef", [1, 3], [2]],
+    ["ClosedValue", [], [{ a: "x", b: true }]],
+    ["Unconstrained", [null, 0, {}, []], []],
+    [
+      "TaggedRef",
+      [
+        { id: "1", kind: "cat" },
+        { id: "2", kind: "dog" },
+      ],
+      [{ kind: "cat" }, { id: "3", kind: "bird" }],
+    ],
+  ],
+);
 compile(
   "legacy",
   "3.0.3",
   {
     Nullable: { ...string, nullable: true },
+    NullableChoice: all({ ...string, nullable: true }, { enum: [null, "x"] }),
+    NullIntersection: all({ ...string, nullable: true }, { enum: [null] }),
     Limited: { ...string, nullable: true, enum: ["x"] },
     Explicit: { ...string, nullable: true, enum: ["x", null] },
     Alias: { $ref: "#/components/schemas/Limited", nullable: true },
+    Exclusive: one({ enum: ["a", "b"] }, { enum: ["b", "c"] }),
+    Blocked: all(closed, { type: "object", required: ["b"] }),
   },
   [
     ["Nullable", ["x", null], [1]],
+    ["NullableChoice", [null, "x"], ["y"]],
+    ["NullIntersection", [null], ["x"]],
     ["Limited", ["x"], [null, "y"]],
     ["Explicit", ["x", null], ["y"]],
     ["Alias", ["x"], [null]],
+    ["Exclusive", ["a", "c"], ["b"]],
+    ["Blocked", [], [{ b: 2 }]],
   ],
 );
