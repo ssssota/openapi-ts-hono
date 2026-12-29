@@ -77,7 +77,14 @@ fn resolve(doc : Json, value : Json, section : String) -> Json raise {
 }
 
 ///|
-fn object_type(doc : Json, value : Json) -> String raise {
+priv struct Projection {
+  doc : Json
+  aliases : Map[String, String]
+  expanding : Map[String, Bool]
+}
+
+///|
+fn object_type(ctx : Projection, value : Json) -> String raise {
   let props = []
   let known = fields(field(value, "properties"))
   let required : Map[String, Bool] = Map([])
@@ -89,7 +96,7 @@ fn object_type(doc : Json, value : Json) -> String raise {
   let extra = field(value, "additionalProperties")
   let index_types = []
   for name, v in known {
-    let ty = schema(doc, v)
+    let ty = schema(ctx, v)
     let optional = !required.contains(name)
     props.push(property(name, ty, optional~))
     // A TS index signature also applies to the named keys.
@@ -105,11 +112,11 @@ fn object_type(doc : Json, value : Json) -> String raise {
       if extra == false {
         return "never"
       }
-      props.push(property(name, schema(doc, extra)))
+      props.push(property(name, schema(ctx, extra)))
     }
   }
   if extra is Object(_) {
-    index_types.push(schema(doc, extra))
+    index_types.push(schema(ctx, extra))
     props.push("[key: string]: " + index_types.join(" | "))
   } else if extra != false {
     props.push("[key: string]: unknown")
@@ -124,7 +131,8 @@ fn object_type(doc : Json, value : Json) -> String raise {
 }
 
 ///|
-fn schema(doc : Json, value : Json) -> String raise {
+fn schema(ctx : Projection, value : Json) -> String raise {
+  let doc = ctx.doc
   if value == false {
     return "never"
   }
@@ -135,14 +143,14 @@ fn schema(doc : Json, value : Json) -> String raise {
       return ty
     }
     if fields(value).contains("allOf") &&
-      intersect_objects(doc, value) is Some(ty) {
+      intersect_objects(ctx, value) is Some(ty) {
       return ty
     }
   }
   let parts = []
   if field(value, "$ref") is String(pointer) {
     let key = reference(doc, pointer, "schemas").0
-    parts.push("schemas[" + quote(key) + "]")
+    parts.push(ctx.aliases[key])
   }
   if fields(value).get("const") is Some(c) {
     parts.push(c.stringify())
@@ -157,7 +165,7 @@ fn schema(doc : Json, value : Json) -> String raise {
     let members = items(field(value, op))
     if !members.is_empty() {
       let joiner = if op == "allOf" { " & " } else { " | " }
-      parts.push("(" + members.map(v => schema(doc, v)).join(joiner) + ")")
+      parts.push("(" + members.map(v => schema(ctx, v)).join(joiner) + ")")
     }
   }
   let kind = field(value, "type")
@@ -167,8 +175,8 @@ fn schema(doc : Json, value : Json) -> String raise {
     match str(k) {
       "integer" | "number" => types.push("number")
       "string" | "boolean" | "null" => types.push(str(k))
-      "array" => types.push("Array<" + schema(doc, field(value, "items")) + ">")
-      "object" => types.push(object_type(doc, value))
+      "array" => types.push("Array<" + schema(ctx, field(value, "items")) + ">")
+      "object" => types.push(object_type(ctx, value))
       "" => {
         // Without an explicit type, object and array keywords apply only
         // to instances of their respective kinds.
@@ -178,8 +186,8 @@ fn schema(doc : Json, value : Json) -> String raise {
           keys.contains("additionalProperties") ||
           keys.contains("items") {
           types.push("string | number | boolean | null")
-          types.push(object_type(doc, value))
-          types.push("Array<" + schema(doc, field(value, "items")) + ">")
+          types.push(object_type(ctx, value))
+          types.push("Array<" + schema(ctx, field(value, "items")) + ">")
         }
       }
       other => fail("Unsupported schema type " + other)
@@ -200,10 +208,10 @@ fn schema(doc : Json, value : Json) -> String raise {
 }
 
 ///|
-fn content(doc : Json, value : Json) -> String raise {
+fn content(ctx : Projection, value : Json) -> String raise {
   let media = []
   for mime, entry in fields(field(value, "content")) {
-    media.push(property(mime, schema(doc, field(entry, "schema"))))
+    media.push(property(mime, schema(ctx, field(entry, "schema"))))
   }
   if media.is_empty() {
     "{ content?: never }"
@@ -213,7 +221,8 @@ fn content(doc : Json, value : Json) -> String raise {
 }
 
 ///|
-fn operation(doc : Json, path : Json, op : Json) -> String raise {
+fn operation(ctx : Projection, path : Json, op : Json) -> String raise {
+  let doc = ctx.doc
   let parts = []
   let groups : Map[String, Map[String, String]] = Map([])
   for source in [path, op] {
@@ -235,7 +244,7 @@ fn operation(doc : Json, path : Json, op : Json) -> String raise {
       }
       groups[loc][name] = property(
         name,
-        schema(doc, parameter_schema),
+        schema(ctx, parameter_schema),
         optional=loc != "path" && field(p, "required") != true,
       )
     }
@@ -252,7 +261,7 @@ fn operation(doc : Json, path : Json, op : Json) -> String raise {
     parts.push(
       property(
         "requestBody",
-        content(doc, body),
+        content(ctx, body),
         optional=field(body, "required") != true,
       ),
     )
@@ -267,7 +276,7 @@ fn operation(doc : Json, path : Json, op : Json) -> String raise {
         quote(status)
       }
       responses.push(
-        key + ": " + content(doc, resolve(doc, entry, "responses")),
+        key + ": " + content(ctx, resolve(doc, entry, "responses")),
       )
     }
   }
@@ -281,8 +290,19 @@ fn generate(doc : Json) -> String raise {
     fail("Expected an OpenAPI 3 document")
   }
   let schemas = []
-  for name, v in fields(field(field(doc, "components"), "schemas")) {
-    schemas.push(property(name, schema(doc, v)))
+  let definitions = fields(field(field(doc, "components"), "schemas"))
+  // TypeScript permits recursion through Array<T> when T is a type alias.
+  // An indexed access on the interface being defined would trigger TS2502.
+  let aliases : Map[String, String] = Map([])
+  for name, _ in definitions {
+    aliases[name] = "Schema" + aliases.length().to_string()
+  }
+  let ctx : Projection = { doc, aliases, expanding: Map([]), }
+  let declarations = []
+  for name, v in definitions {
+    let type_name = aliases[name]
+    declarations.push("type " + type_name + " = " + schema(ctx, v) + ";\n")
+    schemas.push(property(name, type_name))
   }
   let paths = []
   let operations = []
@@ -297,7 +317,7 @@ fn generate(doc : Json) -> String raise {
         "get", "put", "post", "delete", "options", "head", "patch", "trace", "query",
       ] {
       if fields(item).get(verb) is Some(op) {
-        methods.push(property(verb, operation(doc, item, op)))
+        methods.push(property(verb, operation(ctx, item, op)))
         if field(op, "operationId") is String(id) {
           operations.push(
             property(id, "paths[" + quote(path) + "][" + quote(verb) + "]"),
@@ -307,6 +327,7 @@ fn generate(doc : Json) -> String raise {
     }
     paths.push(property(path, record(methods)))
   }
+  declarations.join("") +
   "export interface schemas " +
   record(schemas) +
   "\nexport interface paths " +

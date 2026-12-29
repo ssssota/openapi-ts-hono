@@ -12,8 +12,8 @@ test "recursive schemas, merged parameters and multiple media" {
   let result = generate(doc)
   for
     part in [
-      "Array<schemas[\"Tree\"]>", "\"q\": (boolean)", "\"tag\"?: (string)", "\"requestBody\":",
-      "\"text/plain\"", "204:",
+      "Array<Schema0>", "\"Tree\": Schema0", "\"q\": (boolean)", "\"tag\"?: (string)",
+      "\"requestBody\":", "\"text/plain\"", "204:",
     ] {
     assert_true(result.contains(part))
   }
@@ -53,7 +53,7 @@ test "large enum falls back without losing the last candidate" {
   let values = Array::makei(20000, i => Json::number(i.to_double()))
   let union : Json = { "anyOf": [{ "enum": values }] }
   assert_true(candidates(doc, union, 0, Ref(16384)) is None)
-  let result = schema(doc, union)
+  let result = schema({ doc, aliases: Map([]), expanding: Map([]), }, union)
   assert_true(result.contains("0 | 1 | 2"))
   assert_true(result.contains("19998 | 19999"))
 }

@@ -47,6 +47,10 @@ const schemas = {
   Base: { enum: ["a", "b"] },
   Narrow: { $ref: "#/components/schemas/Base", const: "a" },
   Tree: obj({ children: { type: "array", items: { $ref: "#/components/schemas/Tree" } } }, []),
+  RecursiveArray: { type: "array", items: { $ref: "#/components/schemas/RecursiveArray" } },
+  NestedStrings: {
+    anyOf: [string, { type: "array", items: { $ref: "#/components/schemas/NestedStrings" } }],
+  },
 };
 const cases = [
   ["Always", [false, {}, null], []],
@@ -92,6 +96,8 @@ const cases = [
   ["Dictionary", [{ a: 1 }], [{ a: "1" }]],
   ["Narrow", ["a"], ["b"]],
   ["Tree", [{ children: [{}] }], [{ children: [1] }]],
+  ["RecursiveArray", [[], [[[]]]], [[1], [[], "x"]]],
+  ["NestedStrings", ["x", [["x"], "y"]], [1, [["x", 1]]]],
 ];
 function compile(name, version, schemas, cases) {
   const result = transform(JSON.stringify({ openapi: version, components: { schemas } }));
@@ -132,6 +138,14 @@ compile(
     ObjectConflict: all(literal({ a: 1 }), literal({ a: 1, b: 2 })),
     EqualObjects: all(literal({ a: 1, b: 2 }), literal({ b: 2, a: 1 })),
     BadKey: all(obj({ id: string }), obj({ id: number })),
+    ExtraConflict: all(
+      { ...obj({ a: string }, []), additionalProperties: number },
+      obj({ b: string }),
+    ),
+    ExtraCompatible: all(
+      { ...obj({ a: string }, []), additionalProperties: number },
+      obj({ b: number, c: string }, ["b"]),
+    ),
     OptionalKey: all(obj({ id: string }, []), obj({ id: number }, [])),
     ClosedBase: closed,
     ClosedConflict: all(closed, { type: "object", required: ["b"] }),
@@ -165,6 +179,8 @@ compile(
     ["ObjectConflict", [], [{ a: 1 }, { a: 1, b: 2 }]],
     ["EqualObjects", [{ a: 1, b: 2 }], [{ a: 1 }]],
     ["BadKey", [], [{}, { id: "x" }, { id: 2 }]],
+    ["ExtraConflict", [], [{ b: "wrong" }, { b: 1 }]],
+    ["ExtraCompatible", [{ b: 1, a: "x", other: 2 }], [{ b: 1, c: "x" }, { b: 1, other: true }]],
     ["OptionalKey", [{}], [{ id: "x" }, { id: 2 }]],
     ["ClosedConflict", [], [{ b: 2 }, { a: "x", b: 2 }]],
     ["RefConflict", [], [{ b: null }]],
@@ -188,6 +204,19 @@ compile(
       ],
       [{ kind: "cat" }, { id: "3", kind: "bird" }],
     ],
+  ],
+);
+compile(
+  "recursive",
+  "3.1.0",
+  {
+    Node: obj({ id: string, child: all(ref("Node")) }, ["id"]),
+    Left: obj({ right: all(ref("Right"), obj({ tag: string })) }, []),
+    Right: obj({ left: all(ref("Left")) }, []),
+  },
+  [
+    ["Node", [{ id: "a", child: { id: "b" } }], [{ id: "a", child: {} }]],
+    ["Left", [{ right: { tag: "x", left: {} } }], [{ right: { left: {} } }]],
   ],
 );
 compile(

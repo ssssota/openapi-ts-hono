@@ -286,19 +286,33 @@ fn collect_objects(
 }
 
 ///|
-fn intersect_objects(doc : Json, value : Json) -> String? raise {
+fn intersect_objects(ctx : Projection, value : Json) -> String? raise {
   let parts = []
-  if !collect_objects(doc, value, parts, 0) {
+  if !collect_objects(ctx.doc, value, parts, 0) {
     return None
   }
+  // A property can lead back to an enclosing allOf through a reference.
+  // Keep that reference as an alias instead of expanding the object again.
+  let expanding = ctx.expanding.copy()
+  let extras = []
   let keys : Map[String, Bool] = Map([])
   let mut explicit = false
   let mut closed = false
   for part in parts {
+    if field(part, "$ref") is String(pointer) {
+      if ctx.expanding.contains(pointer) {
+        return None
+      }
+      expanding[pointer] = true
+    }
+    let extra = field(part, "additionalProperties")
+    if extra is Object(_) {
+      extras.push(extra)
+    }
     if field(part, "type") == "object" {
       explicit = true
     }
-    if field(part, "additionalProperties") == false {
+    if extra == false {
       closed = true
     }
     for name, _ in fields(field(part, "properties")) {
@@ -310,13 +324,12 @@ fn intersect_objects(doc : Json, value : Json) -> String? raise {
       keys[str(key)] = true
     }
   }
-  if !closed && parts.any(p => field(p, "additionalProperties") is Object(_)) {
-    return None
-  }
+  let ctx : Projection = { ..ctx, expanding, }
   if !explicit && !closed && keys.is_empty() {
     return None
   }
   let props = []
+  let index_types = []
   let other = "string | number | boolean | null | unknown[]"
   for name, required in keys {
     let rules = []
@@ -328,14 +341,21 @@ fn intersect_objects(doc : Json, value : Json) -> String? raise {
         rules.push(extra)
       }
     }
-    let ty = intersect_rules(doc, rules)
+    let ty = intersect_rules(ctx, rules)
     if ty == "never" && required {
       return Some(if explicit { "never" } else { other })
     }
     props.push(property(name, ty, optional=!required))
+    if !closed && !extras.is_empty() {
+      index_types.push(ty)
+      if !required {
+        index_types.push("undefined")
+      }
+    }
   }
   if !closed {
-    props.push("[key: string]: unknown")
+    index_types.push(intersect_rules(ctx, extras))
+    props.push("[key: string]: " + index_types.join(" | "))
   }
   let object = if props.is_empty() {
     "Record<string, never>"
@@ -346,7 +366,8 @@ fn intersect_objects(doc : Json, value : Json) -> String? raise {
 }
 
 ///|
-fn intersect_rules(doc : Json, rules : Array[Json]) -> String raise {
+fn intersect_rules(ctx : Projection, rules : Array[Json]) -> String raise {
+  let doc = ctx.doc
   if rules.contains(false) {
     return "never"
   }
@@ -354,7 +375,7 @@ fn intersect_rules(doc : Json, rules : Array[Json]) -> String raise {
     return "unknown"
   }
   if rules.length() == 1 {
-    return schema(doc, rules[0])
+    return schema(ctx, rules[0])
   }
   let mut kind = ""
   for rule in rules {
@@ -374,5 +395,5 @@ fn intersect_rules(doc : Json, rules : Array[Json]) -> String raise {
   if literal_projection(doc, { "allOf": rules }) is Some(ty) {
     return ty
   }
-  rules.map(rule => schema(doc, rule)).join(" & ")
+  rules.map(rule => schema(ctx, rule)).join(" & ")
 }

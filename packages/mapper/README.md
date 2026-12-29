@@ -43,7 +43,7 @@ The command `openapi-content-mapper` serves the [TypeScript JSON-RPC protocol](h
 
 ## Scope
 
-The mapper emits only declared methods, so `keyof` gives the supported verbs for each path. It merges path and operation parameters during generation. Operations reference `paths` and schema references index into `schemas`, avoiding duplicate definitions and preserving recursive types.
+The mapper emits only declared methods, so `keyof` gives the supported verbs for each path. It merges path and operation parameters during generation. Operations reference `paths`. The exported `schemas` interface and local references share internal type aliases so recursive objects and arrays can refer to themselves.
 
 - Supports .yml and .yaml, including JSON syntax. The Node API accepts either syntax. The compiler retains ownership of .json.
 - Supports local references to named components, operation IDs, path and operation parameters, request bodies, multiple media types, response codes, objects, arrays, primitives, nullable types, enums, const, additionalProperties, oneOf, anyOf and allOf.
