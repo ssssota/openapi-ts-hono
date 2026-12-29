@@ -119,47 +119,21 @@ fn object_type(doc : Json, value : Json) -> String raise {
 }
 
 ///|
-// When every branch is a literal set we can count matches exactly. Fall
-// back to a structural union if any other constraint can affect membership.
-fn exclusive_literals(branches : Array[Json]) -> String? {
-  let counts : Map[String, Int32] = Map([])
-  for branch in branches {
-    let constraints = fields(branch)
-    if constraints.length() != 1 {
-      return None
-    }
-    let values = match branch {
-      { "const": v, .. } => [v]
-      { "enum": Array(vs), .. } => vs
-      _ => return None
-    }
-    let seen : Map[String, Bool] = Map([])
-    for v in values {
-      if v is Object(_) || v is Array(_) {
-        return None
-      }
-      let literal = v.stringify()
-      if !seen.contains(literal) {
-        counts[literal] = counts.get(literal).unwrap_or(0) + 1
-        seen[literal] = true
-      }
-    }
-  }
-  let result = []
-  for literal, count in counts {
-    if count == 1 {
-      result.push(literal)
-    }
-  }
-  Some(if result.is_empty() { "never" } else { "(" + result.join(" | ") + ")" })
-}
-
-///|
 fn schema(doc : Json, value : Json) -> String raise {
   if value == false {
     return "never"
   }
   let legacy = str(field(doc, "openapi")).has_prefix("3.0.")
+  if !(legacy && fields(value).contains("$ref")) &&
+    ["allOf", "oneOf", "anyOf"].any(key => fields(value).contains(key)) {
+    if literal_projection(doc, value) is Some(ty) {
+      return ty
+    }
+    if fields(value).contains("allOf") &&
+      intersect_objects(doc, value) is Some(ty) {
+      return ty
+    }
+  }
   let parts = []
   if field(value, "$ref") is String(pointer) {
     let key = reference(doc, pointer, "schemas").0
@@ -180,10 +154,6 @@ fn schema(doc : Json, value : Json) -> String raise {
   for op in ["oneOf", "anyOf", "allOf"] {
     let members = items(field(value, op))
     if !members.is_empty() {
-      if op == "oneOf" && exclusive_literals(members) is Some(literals) {
-        parts.push(literals)
-        continue
-      }
       let joiner = if op == "allOf" { " & " } else { " | " }
       parts.push("(" + members.map(v => schema(doc, v)).join(joiner) + ")")
     }
