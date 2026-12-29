@@ -19,13 +19,13 @@ The type benchmark extracts supported verbs for 100 single-GET paths with the sa
 | Sparse | 9,579 | 1,165 | 2,202 |
 | Padded | 19,979 | 1,173 | 7,102 |
 
-The binding benchmark checks byte-identical serialized transform results on the E2E fixture and a 100-route expansion. Times include string transfer. Each warm value is the median of 31 runs after 10 warm-ups. Cold measures module loading and the first transform in a shared Node process with file bytes already read. JS uses dynamic import and Wasm uses synchronous instantiation. The table reports medians across five fresh Node processes. Sizes cover the binding module alone, excluding wrappers and the native executable. Only the minified row runs Rolldown 1.0.0-rc.15 with ESM output and minify enabled before Node's default gzip.
+The binding benchmark checks byte-identical serialized transform results on the E2E fixture and a 100-route expansion. Times include string transfer. Each warm value is the median of 31 runs after 10 warm-ups. Cold measures module loading and the first transform in a shared Node process with file bytes already read. JS uses dynamic import and Wasm uses synchronous instantiation. The table shows one run. Sizes cover the binding module alone. Only the minified row uses Rolldown 1.6.0 with ESM output and minification before Node's default gzip.
 
 | Target | Bytes | Gzip bytes | Cold ms | 1 route ms | 100 routes ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| JS | 607854 | 83513 | 41.19 | 0.544 | 5.262 |
-| JS minified | 170343 | 48170 | 27.00 | 0.393 | 5.481 |
-| Wasm | 132866 | 61753 | 14.30 | 0.401 | 7.189 |
-| Wasm GC | 143531 | 63541 | 11.07 | 0.300 | 4.568 |
+| JS | 607854 | 83513 | 49.42 | 0.621 | 7.402 |
+| JS minified | 159996 | 46497 | 30.16 | 0.641 | 7.184 |
+| Wasm | 132866 | 61753 | 16.27 | 0.561 | 9.313 |
+| Wasm GC | 143531 | 63541 | 13.47 | 0.331 | 6.495 |
 
-Minified JS has the smallest compressed footprint and avoids a separate Wasm asset and string bridge. Wasm GC costs 15,371 extra compressed bytes and had roughly 16 ms lower first-call latency in this test. Warm 100-route medians ranged from 5.038 to 7.060 ms for minified JS and 4.012 to 5.080 ms for Wasm GC. The CLI and Node API share one Wasm GC module. The native implementation is available for local comparison only.
+Minified JS has the smallest compressed footprint. Wasm GC had the lowest first-call latency in this run. The CLI and Node API share one Wasm GC module across platforms. The JS and plain Wasm targets are only used for comparison.

@@ -9,11 +9,9 @@
     "check": "moon check --target wasm-gc",
     "test": "moon test --target wasm-gc",
     "fmt": "moon fmt",
-    "bench": "node bench.mjs && node types-bench.mjs",
-    "bench:startup": "node startup.mjs",
-    "build:native": "node build.mjs --native"
+    "bench": "node bench.mjs && node types-bench.mjs"
   },
   "devDependencies": {
-    "rolldown": "1.0.0-rc.15"
+    "rolldown": "1.6.0"
   }
 }

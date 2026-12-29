@@ -22,34 +22,5 @@ Use `npx tsc --runExternalCode` in trusted projects. For programmatic use, impor
 ## Build and release
 
 - Keep packages/hono as the public package. Preserve the existing root exports and avoid importing mapper code from the Hono runtime. Add the typescript.contentMapper manifest at the package root and point it at a Node stdio entry point.
-- The private packages/mapper project builds first via a workspace development dependency. After the Hono build cleans dist, copy the Wasm GC module, Node adapters, declarations and licenses into dist/mapper. Native executables are built separately for local benchmarks and never copied.
+- The private packages/mapper project builds first via a workspace development dependency. After the Hono build cleans dist, copy the Wasm GC module, Node adapters, declarations and licenses into dist/mapper. The CLI and the mapper subpath load the same Wasm GC file.
 - The single tarball needs no platform downloads or install script. Hono-only users pay the additional download cost. The root entry point does not load Wasm.
-
-## Measurements
-
-Windows x64, Node 24.22.3, TypeScript 7.1.2, MSVC 14.52. Run `pnpm build`, `pnpm --filter openapi-content-mapper bench`, then `pnpm --filter openapi-content-mapper build:native` and `node e2e/compare.mjs`. On Windows run the native build in an x64 Developer Command Prompt. The comparison stages a temporary single-package manifest, rotating launch order across five measured rounds after one warm-up. Each measurement starts a fresh child process. The RPC column covers process startup, initialize, openProject, one transform, closeProject and exit. The tsc column includes the full project check. Both columns show medians in ms for the sample contract. Windows process creation and local machine load can dominate the result.
-
-| Launch command | RPC | tsc |
-| --- | ---: | ---: |
-| Direct MSVC binary | 62.4 | 563.7 |
-| Node spawning the same binary | 240.8 | 763.0 |
-| Node with minified JS | 223.3 | 738.3 |
-| Node with Wasm | 204.0 | 794.0 |
-| Node with Wasm GC | 197.0 | 710.6 |
-
-Direct native launch saved about 175 ms over minified JS in this check. A static exec path for a Windows binary does not cover other platforms. The Node-based tsc ranges overlap. In a second run after packaging, JS took 710 ms and Wasm GC took 767 ms. Their relative ranking is sensitive to machine load. Sharing Wasm GC across both entry points avoids shipping a second implementation and keeps the same package usable on each platform. Large contracts and long-lived editor sessions need separate measurements.
-
-## Identifier experiment
-
-Run `pnpm --filter openapi-content-mapper bench:startup`. The test rotates six variants over 12 fresh Node processes per variant and checks identical transformation output. Load covers dynamic import. First covers the first call. Total is the median of per-process sums. Timings exclude Node startup. The four controlled rows use the same Oxc printer via Rolldown with compression disabled. Release and full minification are separate end points.
-
-| Variant | Bytes | Load ms | First ms | Total ms |
-| --- | ---: | ---: | ---: | ---: |
-| MoonBit release | 607854 | 33.12 | 20.26 | 53.12 |
-| Original names, formatted | 540388 | 34.63 | 23.13 | 57.49 |
-| Original names, compact | 416805 | 33.17 | 19.48 | 52.63 |
-| Short names, formatted | 323981 | 29.47 | 19.84 | 50.17 |
-| Short names, compact | 200389 | 28.32 | 21.88 | 51.15 |
-| Full minification | 170343 | 27.36 | 18.19 | 46.77 |
-
-Shortening identifiers reduced median import time by about 5 ms at both whitespace settings. Removing whitespace saved roughly 1–1.5 ms on import. The first-call results varied. Shorter names plausibly reduce work reading and parsing the generated source. This experiment cannot isolate V8 internals or establish a general execution speedup.

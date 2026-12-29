@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 mkdirSync("dist/mapper", { recursive: true });
-function build(target) {
+function build() {
+  const target = "wasm-gc";
   const output = execFileSync("moon", ["build", "--release", "--target", target, "--output-json"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
@@ -17,14 +18,7 @@ function build(target) {
   if (!artifact) throw new Error("Missing MoonBit output for " + target);
   return artifact.path;
 }
-if (process.argv.includes("--native")) {
-  const ext = process.platform === "win32" ? ".exe" : "";
-  const native = "dist/" + process.platform + "-" + process.arch + ext;
-  copyFileSync(build("native"), native);
-  chmodSync(native, 0o755);
-  process.exit(0);
-}
-copyFileSync(build("wasm-gc"), "dist/mapper/binding.wasm");
+copyFileSync(build(), "dist/mapper/binding.wasm");
 for (const file of ["index.js", "index.d.ts", "server.js", "stdio.js", "wasm.js"]) {
   copyFileSync(file, "dist/mapper/" + file);
 }
