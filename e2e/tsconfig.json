@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "strict": true, "module": "NodeNext", "noEmit": true, "skipLibCheck": true },
+  "contentMappers": [{ "package": "openapi-ts-hono", "include": ["openapi.yml", "status.yaml"] }],
+  "include": ["*.mts"]
+}

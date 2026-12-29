@@ -28,5 +28,9 @@ jobs:
       - name: Run test
         run: pnpm test
 
+      - name: Test packed consumers
+        run: node e2e/run.mjs
+
       - name: Publish
-        run: pnpm stage publish --provenance --access public --no-git-checks || echo "pnpm publish failed, skipping"
+        working-directory: packages/hono
+        run: pnpm stage publish --provenance --access public --no-git-checks

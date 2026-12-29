@@ -1,0 +1,7 @@
+import {
+  "ssssota/openapi_mapper" @mapper,
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "wasm-gc"

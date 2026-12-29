@@ -1,0 +1,18 @@
+openapi: 3.1.0
+info: { title: Status, version: "1" }
+paths:
+  /ping:
+    get:
+      responses:
+        "204": { description: Empty }
+  /search:
+    get:
+      parameters:
+        - name: filter
+          in: query
+          required: true
+          content:
+            application/json:
+              schema: { type: integer }
+      responses:
+        "200": { description: OK }

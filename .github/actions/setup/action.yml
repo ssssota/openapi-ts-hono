@@ -1,6 +1,11 @@
 name: Setup project
 description: Set up Node.js, pnpm, and install dependencies
 
+inputs:
+  moonbit:
+    description: Install MoonBit for mapper builds
+    default: "true"
+
 runs:
   using: composite
   steps:
@@ -15,3 +20,23 @@ runs:
     - name: Install dependencies
       shell: bash
       run: pnpm install --frozen-lockfile
+
+    - name: Install MoonBit
+      if: inputs.moonbit == 'true' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+        echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+    - name: Install MoonBit on Windows
+      if: inputs.moonbit == 'true' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        Invoke-RestMethod https://cli.moonbitlang.com/install/powershell.ps1 | Invoke-Expression
+        "$HOME\.moon\bin" >> $env:GITHUB_PATH
+
+    - name: Resolve MoonBit dependencies
+      if: inputs.moonbit == 'true'
+      shell: bash
+      working-directory: packages/mapper
+      run: moon version && moon update
