@@ -19,11 +19,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      - name: Setup mise
-        uses: jdx/mise-action@v5.8.0
-
       - name: Setup project
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
 
       - name: Run check
         run: pnpm check
@@ -46,11 +43,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      - name: Setup mise
-        uses: jdx/mise-action@v5.8.0
-
       - name: Setup project
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
         with:
           moonbit: "false"
 

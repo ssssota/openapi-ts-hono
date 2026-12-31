@@ -1,5 +1,5 @@
 name: Setup project
-description: Install project dependencies and optionally set up MoonBit
+description: Set up mise, install project dependencies and optionally set up MoonBit
 
 inputs:
   moonbit:
@@ -9,9 +9,12 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Setup mise
+      uses: jdx/mise-action@v5.8.0
+
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: pnpm i --frozen-lockfile
 
     - name: Install MoonBit
       if: inputs.moonbit == 'true' && runner.os != 'Windows'
